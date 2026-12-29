@@ -31,11 +31,4 @@ return [
         'region' => env('AWS_DEFAULT_REGION', 'us-east-1'),
     ],
 
-    'firebase' => [
-        'project_id' => env('FIREBASE_PROJECT_ID'),
-        'credentials' => env('FIREBASE_CREDENTIALS'),
-        'firestore_database' => env('FIRESTORE_DATABASE', '(default)'),
-        'firestore_enabled' => env('FIRESTORE_ENABLED', true),
-    ],
-
 ];

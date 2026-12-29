@@ -8,9 +8,6 @@ use App\Models\MitraProfile;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
-use Illuminate\Support\Facades\DB;
-use App\Services\FirebaseAuthService;
-use Throwable;
 
 class AuthController extends Controller
 {
@@ -31,53 +28,25 @@ class AuthController extends Controller
             'role' => 'required|in:customer,mitra',
         ]);
 
-        $firebaseUid = null;
+        $user = User::create([
+            'name' => $validated['name'],
+            'email' => $validated['email'],
+            'phone' => $validated['phone'],
+            'password' => Hash::make($validated['password']),
+            'role' => $validated['role'],
+            'status' => 'active',
+        ]);
 
-        try {
-            $firebaseUid = app(FirebaseAuthService::class)->registerUser(
-                $validated['email'],
-                $validated['password'],
-                $validated['name']
-            );
+        if ($user->role === 'customer') {
+            CustomerProfile::create([
+                'user_id' => $user->id,
+            ]);
+        }
 
-            $user = DB::transaction(function () use ($validated, $firebaseUid) {
-                $user = User::create([
-                    'name' => $validated['name'],
-                    'email' => $validated['email'],
-                    'phone' => $validated['phone'],
-                    'password' => Hash::make($validated['password']),
-                    'role' => $validated['role'],
-                    'status' => 'active',
-                    'firebase_uid' => $firebaseUid,
-                ]);
-
-                if ($user->role === 'customer') {
-                    CustomerProfile::create([
-                        'user_id' => $user->id,
-                    ]);
-                }
-
-                if ($user->role === 'mitra') {
-                    MitraProfile::create([
-                        'user_id' => $user->id,
-                    ]);
-                }
-
-                return $user;
-            });
-        } catch (Throwable $exception) {
-            if ($firebaseUid) {
-                try {
-                    app(FirebaseAuthService::class)->deleteUser($firebaseUid);
-                } catch (Throwable) {
-                }
-            }
-
-            report($exception);
-
-            return back()->withErrors([
-                'email' => 'Registrasi Firebase gagal. Periksa konfigurasi Firebase atau coba lagi.',
-            ])->onlyInput('email');
+        if ($user->role === 'mitra') {
+            MitraProfile::create([
+                'user_id' => $user->id,
+            ]);
         }
 
         Auth::login($user);
@@ -101,29 +70,12 @@ class AuthController extends Controller
             'password' => 'required',
         ]);
 
-        try {
-            $firebaseUid = app(FirebaseAuthService::class)->login(
-                $credentials['email'],
-                $credentials['password']
-            );
-        } catch (Throwable $exception) {
-            report($exception);
+        $user = User::where('email', $credentials['email'])->first();
 
+        if (!$user || !Hash::check($credentials['password'], $user->password)) {
             return back()->withErrors([
                 'email' => 'Email atau password tidak sesuai.',
             ])->onlyInput('email');
-        }
-
-        $user = User::where('email', $credentials['email'])->first();
-
-        if (!$user) {
-            return back()->withErrors([
-                'email' => 'Akun belum terdaftar di sistem Laravel.',
-            ])->onlyInput('email');
-        }
-
-        if (!$user->firebase_uid) {
-            $user->update(['firebase_uid' => $firebaseUid]);
         }
 
         if ($user->status !== 'active') {
